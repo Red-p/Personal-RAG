@@ -1,0 +1,24 @@
+# Installare PyTorch con CUDA a parte (non incluso qui).
+# FlagEmbedding, sentence-transformers, peft, accelerate installati con --no-deps per non tirare dentro torch CPU.
+langgraph
+langchain-core
+langchain-openai
+streamlit
+requests
+pypdf
+langdetect
+numpy
+qdrant-client
+transformers<5          # FlagEmbedding non supporta transformers 5
+datasets<5
+ir-datasets
+sentencepiece
+protobuf
+huggingface_hub
+safetensors
+scikit-learn
+scipy
+psutil
+pyyaml
+tqdm
+Pillow

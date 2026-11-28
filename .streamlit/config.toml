@@ -1,0 +1,8 @@
+# Privacy: interfaccia raggiungibile solo da questo PC, nessuna statistica inviata.
+[server]
+address = "localhost"
+headless = true
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"

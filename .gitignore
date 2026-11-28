@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Modelli e binari
+models/
+llama-server/
+*.gguf
+*.safetensors
+
+# Dati, output, runtime
+outputs/
+slots/
+logs/
+*.log
+
+# Documenti e config locali
+*.pdf
+*.md
+!README.md
+*.ini
