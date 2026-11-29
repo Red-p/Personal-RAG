@@ -28,7 +28,7 @@ MIN_SCORE_CHUNK = 0.01  # minimo assoluto (solo rumore puro: il resto lo filtra 
 MIN_SCORE_WIKI = 0.01
 REL_SCORE = 0.3         # scarta sotto il 30% del punteggio del primo risultato
 WIKI_SECTIONS = 10      # sezioni wiki tenute dopo il reranking (poi raggruppate per pagina)
-WIKI_BUDGET_TOKENS = 6000  # pagine intere restituite da search_wiki finché stanno in questo budget
+WIKI_BUDGET_TOKENS = 3000  # pagine intere restituite da search_wiki finché stanno in questo budget
 CHARS_PER_TOKEN = 3.5   # stima per l'italiano
 DUPLICATE_SCORE = 0.85  # sopra questa soglia una proposta è considerata un aggiornamento
 
