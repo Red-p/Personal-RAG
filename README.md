@@ -1,37 +1,50 @@
 # Personal RAG
 
-**Local, offline** agentic RAG over your own PDF documents (Italian and English).
+**Ask questions to your own documents, without them ever leaving your PC.**
+
+I had years of PDFs scattered across folders: bills, contracts, payslips, manuals, scanned receipts, half in Italian and half in English. Finding "how much did I pay for electricity last March?" meant opening twenty files. Uploading all of that to a cloud chatbot was not an option.
+
+So I built this: a fully **local, offline** agentic RAG that runs on a consumer laptop GPU (6 GB of VRAM) and answers questions about my documents, citing where it found the answer.
 
 ## Stack
 
-The model used is Nemotron-3.5-Bolt-E4B, quantized to GGUF Q3_K_XL and served locally with `llama-server`. The agent is built with LangGraph and keeps a memory of the conversation.
-
-For retrieval, documents are indexed in Qdrant (running in local mode). Embeddings come from bge-m3, which produces both 1024-dimension dense vectors and sparse ones, so search can match on meaning and on exact keywords. Results then go through bge-reranker-v2-m3, which sorts them by relevance before they reach the model.
-
-Tesseract handles OCR for scanned PDFs and images, set up for Italian and English.
+- **LLM:** Nemotron-3.5-Bolt-E4B, quantized to GGUF Q3_K_XL and served with `llama-server`. I picked it because it's small enough to fit next to the embedder and reranker on 6 GB and still good at tool calling.
+- **Agent:** LangGraph, with conversation memory, so follow-up questions like "and the year before?" work.
+- **Vector store:** Local Qdrant.
+- **Embeddings:** bge-m3, which gives both dense (1024-d) and sparse vectors in one pass. Dense catches meaning, sparse catches exact words like invoice numbers, tax codes and names.
+- **Reranker:** bge-reranker-v2-m3, which does the final sort before anything reaches the model.
+- **OCR:** Tesseract (ita + eng) for scanned PDFs and photos of paper documents.
 
 ## Data pipeline (medallion)
 
-The pipeline has three layers. The bronze layer is a registry of all the PDFs with their sha256 hashes, used to spot files that are new, changed or deleted. The silver layer extracts the text page by page, runs OCR on pages where the extracted text is poor, and uses the LLM to classify each document by type, date, issuer and amount. The gold layer holds the chunks and their embeddings, stored as Parquet. Qdrant is synced from gold incrementally and can be rebuilt from it at any time.
+I borrowed the bronze/silver/gold pattern from data engineering, because re-embedding everything every time I added one bill got old fast.
 
-Processing is incremental, so only what changed gets rebuilt: a file, its metadata, or everything that depends on a new version of the chunker or the embedder.
+- 🥉 **Bronze:** a registry of every PDF with its sha256. It's how the pipeline knows what's new, changed or deleted.
+- 🥈 **Silver:** text extracted page by page. Pages with poor text (usually scans) go through OCR. The LLM then classifies each document by **type, date, issuer and amount**, which makes questions like "all invoices from 2024" possible.
+- 🥇 **Gold:** chunks and embeddings stored as Parquet. Qdrant is synced from here incrementally and can be rebuilt from scratch at any time, so the vector DB is disposable and gold is the source of truth.
+
+Everything is incremental. Change a file and only that file gets rebuilt. Bump the chunker or embedder version and only what depends on it gets reprocessed.
 
 ## Retrieval
 
-Documents are split into chunks of about 1500 characters, with 200 characters of overlap between one chunk and the next. The split doesn't land exactly on character 1500: the chunker looks for the nearest paragraph break, then the nearest end of a sentence, and only cuts mid-sentence if it finds neither.
-Search is hybrid. Dense and sparse vectors are queried together in Qdrant and fused with RRF, which returns 30 candidates. A cross-encoder then reranks them, scores are normalized from 0 to 1, and anything below 30% of the top score is discarded. This also works across languages, so Italian queries find English documents and the other way around.
+**Chunking.** About 1500 characters per chunk with 200 of overlap. The cut doesn't land blindly on character 1500: the chunker looks for the nearest paragraph break, then the nearest end of a sentence, and only cuts mid-sentence as a last resort.
 
-Retrieval works on two layers: the document chunks, and a summary wiki generated for each folder.
+**Hybrid search.** Dense and sparse queries run together in Qdrant and are fused with RRF into 30 candidates. The cross-encoder reranks them, scores are normalized to 0–1, and anything below 30% of the top score is dropped. Fewer, better chunks mean a small model gets confused less.
+
+**Cross-language.** Ask in Italian, find English documents, and vice versa. That was a must for my mixed archive.
+
+**Two layers.** Besides the chunks, every folder gets an auto-generated summary wiki. Broad questions ("what's in my insurance folder?") hit the wiki, and precise ones hit the chunks.
 
 ## Usage
 
 ```bash
 python run_all.py                                  # full ingestion
-.venv\Scripts\python.exe -m streamlit run app.py   # UI
+.venv\Scripts\python.exe -m streamlit run app.py   # chat UI
 ```
 
-Requirements: Windows, NVIDIA GPU (≥ 6 GB), Tesseract, PyTorch with CUDA installed separately.
+## What's next
 
-## Future development
-
-The first priority is better chunking, splitting documents by their structure or meaning instead of at a fixed length. At the same level is an MCP server that exposes the agent's tools (search, wiki, documents) so any MCP client can use them. After that comes multi-user support, with Keycloak handling login and roles, user permissions applied as Qdrant filters, and MCP tools that need a valid token. Image generation comes last: Z-Image-Turbo on stable-diffusion.cpp, with the text encoder on the CPU so it all fits in 6 GB of VRAM.
+1. **Smarter chunking:** split by document structure and meaning instead of fixed length. A bill and a contract shouldn't be cut the same way.
+2. **MCP server:** expose the agent's tools (search, wiki, documents) so any MCP client can use my archive.
+3. **Multi-user:** Keycloak for login and roles, permissions applied as Qdrant filters, and MCP tools that require a valid token.
+4. **Image generation, just for fun:** Z-Image-Turbo on stable-diffusion.cpp, with the text encoder on the CPU so everything still fits in 6 GB.
